@@ -52,7 +52,7 @@
                 </div>
 
                 <button type="submit" id="btn-submit" class="btn btn-dark btn-block">
-                    <span id="btn-text">Daftar</span>
+                    <span id="btn-text">Masuk</span>
                 </button>
             </form>
 
