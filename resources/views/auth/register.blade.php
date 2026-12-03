@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>EDUSAFE - Register</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="{{ asset('css/register.css') }}">
 </head>
 <body class="min-h-screen bg-[#f8fafc] flex flex-col justify-between m-0 font-sans">
 
@@ -83,7 +83,7 @@
         </div>
     </footer>
 
-    <script>
+    <script nonce="{{ $cspNonce ?? '' }}">
         const form        = document.getElementById('register-form');
         const nameInput   = document.getElementById('name');
         const emailInput  = document.getElementById('email');
@@ -94,17 +94,29 @@
         const btnSpinner  = document.getElementById('btn-spinner');
         const alertBox    = document.getElementById('alert-box');
 
-        function showAlert(html, type) {
+        function showAlert(content, type) {
             alertBox.className = 'mb-4 p-3 rounded-lg text-xs border leading-relaxed';
             if (type === 'error')   alertBox.classList.add('bg-red-50',     'text-red-700',    'border-red-200');
             if (type === 'warning') alertBox.classList.add('bg-amber-50',   'text-amber-800',  'border-amber-200');
             if (type === 'success') alertBox.classList.add('bg-emerald-50', 'text-emerald-700','border-emerald-200');
-            alertBox.innerHTML = html;
+
+            if (Array.isArray(content)) {
+                const ul = document.createElement('ul');
+                ul.className = 'list-disc list-inside';
+                content.forEach(function (item) {
+                    const li = document.createElement('li');
+                    li.textContent = String(item ?? '');
+                    ul.appendChild(li);
+                });
+                alertBox.replaceChildren(ul);
+            } else {
+                alertBox.textContent = String(content ?? '');
+            }
         }
 
         function hideAlert() {
             alertBox.className = 'hidden';
-            alertBox.innerHTML = '';
+            alertBox.replaceChildren();
         }
 
         form.addEventListener('submit', async function (e) {
@@ -148,14 +160,12 @@
                         window.location.href = '{{ route("login") }}';
                     }, 1000);
                 } else if (res.status === 422) {
-                    let errMsg = '';
                     if (data.errors) {
                         const errs = Object.values(data.errors).flat();
-                        errMsg = '<ul class="list-disc list-inside">' + errs.map(e => `<li>${e}</li>`).join('') + '</ul>';
+                        showAlert(errs, 'error');
                     } else {
-                        errMsg = data.message || 'Data tidak valid.';
+                        showAlert(data.message || 'Data tidak valid.', 'error');
                     }
-                    showAlert(errMsg, 'error');
                 } else {
                     showAlert(data.message || 'Terjadi kesalahan saat mendaftar.', 'error');
                 }
