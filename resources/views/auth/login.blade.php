@@ -74,15 +74,35 @@
 
         let countdownTimer = null;
 
-        function showAlert(html, type) {
+        function showAlert(message, type) {
             alertBox.hidden = false;
             alertBox.className = 'alert alert-' + type;
-            alertBox.innerHTML = html;
+            alertBox.textContent = String(message ?? '');
+        }
+
+        function showLockoutAlert(remaining) {
+            alertBox.hidden = false;
+            alertBox.className = 'alert alert-error';
+
+            const title = document.createElement('strong');
+            title.textContent = 'Akun sementara dikunci';
+
+            const timeEl = document.createElement('strong');
+            timeEl.textContent = formatTime(remaining);
+
+            alertBox.replaceChildren(
+                title,
+                document.createElement('br'),
+                document.createTextNode('Terlalu banyak percobaan login yang salah (5x).'),
+                document.createElement('br'),
+                document.createTextNode('Coba lagi dalam: '),
+                timeEl
+            );
         }
 
         function hideAlert() {
             alertBox.hidden = true;
-            alertBox.innerHTML = '';
+            alertBox.replaceChildren();
         }
 
         function formatTime(secs) {
@@ -114,12 +134,7 @@
                     return;
                 }
 
-                showAlert(
-                    '<strong>Akun sementara dikunci</strong><br>' +
-                    'Terlalu banyak percobaan login yang salah (5x).<br>' +
-                    'Coba lagi dalam: <strong>' + formatTime(remaining) + '</strong>',
-                    'error'
-                );
+                showLockoutAlert(remaining);
             }
 
             tick();
@@ -175,11 +190,15 @@
                     startLockout(until);
 
                 } else if (res.status === 401) {
-                    let msg = data.message || 'Email atau kata sandi salah.';
+                    alertBox.hidden = false;
+                    alertBox.className = 'alert alert-warning';
+                    const nodes = [document.createTextNode(String(data.message || 'Email atau kata sandi salah.'))];
                     if (data.remaining_attempts !== undefined) {
-                        msg += ' <strong>(Sisa: ' + data.remaining_attempts + 'x percobaan)</strong>';
+                        const strong = document.createElement('strong');
+                        strong.textContent = ' (Sisa: ' + parseInt(data.remaining_attempts, 10) + 'x percobaan)';
+                        nodes.push(strong);
                     }
-                    showAlert(msg, 'warning');
+                    alertBox.replaceChildren(...nodes);
                     passInput.value = '';
                     passInput.focus();
 
