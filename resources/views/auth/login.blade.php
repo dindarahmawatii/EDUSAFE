@@ -55,9 +55,7 @@
                     <span id="btn-text">Masuk</span>
                 </button>
             </form>
-
             <div class="auth-links">
-                <a href="{{ route('forgot-password') }}" class="link-forgot">Lupa Password?</a>
                 <a href="{{ route('register') }}" class="link-register">Buat Akun</a>
             </div>
         </div>
