@@ -80,4 +80,63 @@
 
     </div>
 </div>
+
+@push('scripts')
+<script nonce="{{ $cspNonce ?? '' }}">
+    (function () {
+        const recordUrl = @json(route('siswa.materi.catat-waktu', $materi->id ?? $materi['id'] ?? 1));
+        const csrfToken = @json(csrf_token());
+        let lastSentAt = Date.now();
+        let isVisible = document.visibilityState !== 'hidden';
+
+        function flushReadingTime(useBeacon) {
+            if (!isVisible && !useBeacon) return;
+            const now = Date.now();
+            const elapsedSec = Math.floor((now - lastSentAt) / 1000);
+            if (elapsedSec < 1) return;
+            lastSentAt = now;
+
+            const payloadSec = Math.min(elapsedSec, 3600);
+            if (useBeacon && navigator.sendBeacon) {
+                const formData = new FormData();
+                formData.append('_token', csrfToken);
+                formData.append('durasi_detik', String(payloadSec));
+                navigator.sendBeacon(recordUrl, formData);
+                return;
+            }
+
+            fetch(recordUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken
+                },
+                body: JSON.stringify({ durasi_detik: payloadSec }),
+                keepalive: true
+            }).catch(function () {});
+        }
+
+        document.addEventListener('visibilitychange', function () {
+            if (document.visibilityState === 'hidden') {
+                flushReadingTime(true);
+                isVisible = false;
+            } else {
+                lastSentAt = Date.now();
+                isVisible = true;
+            }
+        });
+
+        window.addEventListener('pagehide', function () {
+            flushReadingTime(true);
+        });
+
+        setInterval(function () {
+            if (document.visibilityState === 'visible') {
+                flushReadingTime(false);
+            }
+        }, 15000);
+    })();
+</script>
+@endpush
 @endsection

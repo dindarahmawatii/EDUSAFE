@@ -12,8 +12,14 @@ use Illuminate\Support\Facades\Hash;
 
 class AuthController extends Controller
 {
+    private const TOKEN_NAME = 'auth_token';
+
     /**
      * Handle user registration.
+     *
+     * Registrasi TIDAK menerbitkan token. Klien harus login setelah mendaftar,
+     * sehingga tidak ada token Sanctum "yatim" yang dibuat tanpa pernah dipakai
+     * atau dicabut (mis. saat form web mendaftar lalu langsung redirect ke login).
      */
     public function register(RegisterRequest $request): JsonResponse
     {
@@ -25,14 +31,10 @@ class AuthController extends Controller
             'password' => Hash::make($validated['password']),
         ]);
 
-        $token = $user->createToken('auth_token')->plainTextToken;
-
         return response()->json([
-            'message' => 'Registrasi berhasil',
+            'message' => 'Registrasi berhasil. Silakan login.',
             'data' => [
                 'user' => $user,
-                'access_token' => $token,
-                'token_type' => 'Bearer',
             ],
         ], 201);
     }
@@ -52,7 +54,11 @@ class AuthController extends Controller
             ], 401);
         }
 
-        $token = $user->createToken('auth_token')->plainTextToken;
+        // Cabut token lama dengan nama yang sama agar token tidak menumpuk
+        // setiap kali login (satu sesi aktif per akun untuk token ini).
+        $user->tokens()->where('name', self::TOKEN_NAME)->delete();
+
+        $token = $user->createToken(self::TOKEN_NAME)->plainTextToken;
 
         return response()->json([
             'message' => 'Login berhasil',

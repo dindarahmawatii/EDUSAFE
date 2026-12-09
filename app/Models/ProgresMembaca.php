@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 class ProgresMembaca extends Model
@@ -18,6 +19,7 @@ class ProgresMembaca extends Model
     protected $fillable = [
         'idmateri',
         'status_selesai',
+        'durasi_detik',
         'updated_at',
     ];
 
@@ -46,7 +48,7 @@ class ProgresMembaca extends Model
     public static function namaMateriTerakhir(int $userId): ?string
     {
         try {
-            $progres = \Illuminate\Support\Facades\DB::table('progres_membaca')
+            $progres = DB::table('progres_membaca')
                 ->where('iduser', $userId)
                 ->orderByDesc('updated_at')
                 ->first();
@@ -55,7 +57,7 @@ class ProgresMembaca extends Model
                 return null;
             }
 
-            $materi = \Illuminate\Support\Facades\DB::table('materi')
+            $materi = DB::table('materi')
                 ->where('idmateri', $progres->idmateri)
                 ->first();
 

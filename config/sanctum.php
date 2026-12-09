@@ -48,9 +48,12 @@ return [
     | considered expired. This will override any values set in the token's
     | "expires_at" attribute, but first-party sessions are not affected.
     |
+    | Sebelumnya null (token tidak pernah kedaluwarsa). Sekarang default
+    | 1440 menit (24 jam), bisa diubah lewat SANCTUM_EXPIRATION di .env.
+    |
     */
 
-    'expiration' => null,
+    'expiration' => (int) env('SANCTUM_EXPIRATION', 1440),
 
     /*
     |--------------------------------------------------------------------------

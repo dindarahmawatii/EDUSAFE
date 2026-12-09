@@ -34,6 +34,7 @@
         <form id="quiz-form" action="{{ route('siswa.kuis.submit') }}" method="POST">
             @csrf
             <input type="hidden" name="materi_id" value="{{ $materiId }}">
+            <input type="hidden" name="durasi_detik" id="input-durasi-detik" value="0">
 
             @if(count($daftarSoal) === 0)
                 <div class="quiz-question-card" style="padding: 24px;">
@@ -265,15 +266,29 @@
         });
     });
 
-    // Countdown Timer 15 Menit
+    // Countdown Timer 15 Menit & Pencatatan Waktu Aktual Pengerjaan
+    const quizStartTime = Date.now();
+    const durasiInput = document.getElementById('input-durasi-detik');
     let remainingTime = 15 * 60; // 15 menit
     const timerDisplay = document.getElementById('timer-display');
 
+    function syncQuizDuration() {
+        if (durasiInput) {
+            durasiInput.value = String(Math.max(1, Math.round((Date.now() - quizStartTime) / 1000)));
+        }
+    }
+
+    const quizForm = document.getElementById('quiz-form');
+    if (quizForm) {
+        quizForm.addEventListener('submit', syncQuizDuration);
+    }
+
     const timerInterval = setInterval(function() {
+        syncQuizDuration();
         if (remainingTime <= 0) {
             clearInterval(timerInterval);
             alert('Waktu pengerjaan kuis telah habis! Jawaban Anda akan otomatis dikirim.');
-            document.getElementById('quiz-form').submit();
+            if (quizForm) quizForm.submit();
             return;
         }
 

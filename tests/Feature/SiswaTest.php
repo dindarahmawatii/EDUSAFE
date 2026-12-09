@@ -26,6 +26,7 @@ class SiswaTest extends TestCase
                 $table->text('jawabanKuis')->nullable();
                 $table->integer('nilai_akhir')->nullable();
                 $table->string('status_kelulusan')->nullable();
+                $table->unsignedInteger('durasi_detik')->default(0);
                 $table->timestamp('tanggal_pengerjaan')->nullable();
                 $table->timestamps();
             });
@@ -43,6 +44,27 @@ class SiswaTest extends TestCase
                 $table->text('pilihan_d')->nullable();
                 $table->string('jawaban_benar')->nullable();
                 $table->text('pembahasan')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('progres_membaca')) {
+            Schema::create('progres_membaca', function ($table) {
+                $table->id('idprogres');
+                $table->unsignedBigInteger('iduser')->nullable();
+                $table->unsignedBigInteger('idmateri')->nullable();
+                $table->boolean('status_selesai')->default(0);
+                $table->unsignedInteger('durasi_detik')->default(0);
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('kuis')) {
+            Schema::create('kuis', function ($table) {
+                $table->id('idkuis');
+                $table->string('namakuis')->nullable();
+                $table->text('deskripsi')->nullable();
+                $table->integer('waktuPengerjaan')->default(15);
                 $table->timestamps();
             });
         }
@@ -240,5 +262,93 @@ class SiswaTest extends TestCase
         $response->assertSee('Jawaban Benar');
         $response->assertSee('(Jawaban Anda Benar)');
         $response->assertSee('SQLi terjadi ketika aplikasi mengeksekusi input pengguna tanpa sanitasi');
+    }
+
+    public function test_evaluasi_siswa_page_displays_actual_latest_learning_stats(): void
+    {
+        $user = User::factory()->create();
+
+        $materi1 = Materi::create([
+            'namamateri' => 'Dasar Keamanan Siber',
+            'kategori' => 'Cybersecurity Fundamentals',
+            'deskripsi' => 'Materi 1',
+            'konten' => 'Konten 1',
+        ]);
+
+        Materi::create([
+            'namamateri' => 'Mitigasi Malware Lanjutan',
+            'kategori' => 'Malware Analysis',
+            'deskripsi' => 'Materi 2',
+            'konten' => 'Konten 2',
+        ]);
+
+        DB::table('progres_membaca')->insert([
+            'iduser' => $user->id,
+            'idmateri' => $materi1->getKey(),
+            'status_selesai' => 1,
+            'durasi_detik' => 2700, // 45 menit membaca modul
+            'updated_at' => now(),
+        ]);
+
+        DB::table('mengerjakan_kuis')->insert([
+            'iduser' => $user->id,
+            'idkuis' => 1,
+            'idmateri' => $materi1->getKey(),
+            'jawabanKuis' => json_encode(['1' => 'A']),
+            'nilai_akhir' => 80,
+            'status_kelulusan' => 'LULUS',
+            'durasi_detik' => 900, // 15 menit menjawab kuis
+            'tanggal_pengerjaan' => now(),
+        ]);
+
+        $response = $this->actingAs($user)->get(route('siswa.evaluasi-siswa'));
+
+        $response->assertOk();
+        $response->assertSee('STATISTIK BELAJAR TERAKHIR');
+        $response->assertSee('Kuis: Dasar Keamanan Siber');
+        $response->assertSee('80/100');
+        $response->assertSee('1j 0m'); // 2700d + 900d = 3600d = 1j 0m
+        $response->assertSee('50%'); // 1 dari 2 modul selesai
+    }
+
+    public function test_actual_reading_and_quiz_duration_is_recorded_and_displayed(): void
+    {
+        $user = User::factory()->create();
+
+        $materi = Materi::create([
+            'namamateri' => 'Analisis Lalu Lintas Jaringan',
+            'kategori' => 'Network Security',
+            'deskripsi' => 'Materi jaringan',
+            'konten' => 'Konten jaringan',
+        ]);
+
+        DB::table('kuis')->insert([
+            'idkuis' => 1,
+            'namakuis' => 'Kuis Jaringan',
+            'deskripsi' => 'Kuis test',
+            'waktuPengerjaan' => 15,
+        ]);
+
+        // 1. Catat waktu baca modul (misal 120 detik = 2 menit)
+        $this->actingAs($user)->postJson(route('siswa.materi.catat-waktu', $materi->getKey()), [
+            'durasi_detik' => 120,
+        ])->assertOk()->assertJson(['ok' => true]);
+
+        $this->assertDatabaseHas('progres_membaca', [
+            'iduser' => $user->id,
+            'idmateri' => $materi->getKey(),
+            'durasi_detik' => 120,
+        ]);
+
+        // 2. Submit kuis dengan durasi 45 detik
+        $this->actingAs($user)->post(route('siswa.kuis.submit'), [
+            'materi_id' => $materi->getKey(),
+            'durasi_detik' => 45,
+        ])->assertRedirect(route('siswa.nilai'));
+
+        // Total durasi aktual: 120 + 45 = 165 detik = 2m 45d
+        $this->actingAs($user)->get(route('siswa.evaluasi-siswa'))
+            ->assertOk()
+            ->assertSee('2m 45d');
     }
 }

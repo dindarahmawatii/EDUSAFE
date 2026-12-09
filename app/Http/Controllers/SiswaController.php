@@ -2,11 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\EvaluasiInstruktur;
 use App\Models\Kuis;
 use App\Models\Materi;
-use App\Models\MengerjakanKuis;
 use App\Models\ProgresMembaca;
 use App\Models\Soal;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -59,7 +60,7 @@ class SiswaController extends Controller
         if (! $materi) {
             $materi = (object) [
                 'id' => (int) $id,
-                'modul' => 'Modul ' . str_pad((string) $id, 2, '0', STR_PAD_LEFT),
+                'modul' => 'Modul '.str_pad((string) $id, 2, '0', STR_PAD_LEFT),
                 'judul' => 'Pengenalan Malware & Ancaman Siber',
                 'kategori' => 'Cybersecurity Fundamentals',
                 'deskripsi' => 'Konsep dasar perangkat lunak berbahaya, evolusi ancaman siber, dan analisis mitigasi keamanan.',
@@ -84,11 +85,75 @@ class SiswaController extends Controller
     }
 
     /**
+     * Format durasi belajar dari detik ke teks yang mudah dibaca.
+     */
+    private function formatDurasiDetik(int $totalDetik): string
+    {
+        if ($totalDetik <= 0) {
+            return '0j 0m';
+        }
+
+        if ($totalDetik < 60) {
+            return "{$totalDetik} detik";
+        }
+
+        $jam = intdiv($totalDetik, 3600);
+        $sisaDetik = $totalDetik % 3600;
+        $menit = intdiv($sisaDetik, 60);
+        $detik = $sisaDetik % 60;
+
+        if ($jam > 0) {
+            return "{$jam}j {$menit}m";
+        }
+
+        return $detik > 0 ? "{$menit}m {$detik}d" : "{$menit} Menit";
+    }
+
+    /**
+     * Mencatat durasi aktual (detik) saat siswa membaca materi.
+     */
+    public function catatWaktuBaca(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'durasi_detik' => ['required', 'integer', 'min:1', 'max:3600'],
+        ]);
+
+        if (Auth::check() && Schema::hasTable('progres_membaca') && Schema::hasColumn('progres_membaca', 'durasi_detik')) {
+            $detik = (int) $validated['durasi_detik'];
+            $existing = DB::table('progres_membaca')
+                ->where('iduser', Auth::id())
+                ->where('idmateri', $id)
+                ->first();
+
+            if ($existing) {
+                DB::table('progres_membaca')
+                    ->where('iduser', Auth::id())
+                    ->where('idmateri', $id)
+                    ->update([
+                        'durasi_detik' => (int) ($existing->durasi_detik ?? 0) + $detik,
+                        'updated_at' => now(),
+                    ]);
+            } else {
+                DB::table('progres_membaca')->insert([
+                    'iduser' => Auth::id(),
+                    'idmateri' => $id,
+                    'status_selesai' => 1,
+                    'durasi_detik' => $detik,
+                    'updated_at' => now(),
+                ]);
+            }
+        }
+
+        return response()->json(['ok' => true]);
+    }
+
+    /**
      * Halaman pengerjaan kuis siswa dengan soal yang dimuat dari database.
      */
     public function kuis(int|string|null $id = 1): View
     {
         $materiId = (int) ($id ?? 1);
+        session(['kuis_mulai_'.$materiId => now()->timestamp]);
         $materi = null;
         try {
             $materi = Materi::find($materiId);
@@ -98,7 +163,7 @@ class SiswaController extends Controller
 
         $namaModul = ($materi && ! empty($materi->judul))
             ? $materi->judul
-            : 'Modul ' . str_pad((string) $materiId, 2, '0', STR_PAD_LEFT) . ' - Pengenalan Malware & Ancaman Siber';
+            : 'Modul '.str_pad((string) $materiId, 2, '0', STR_PAD_LEFT).' - Pengenalan Malware & Ancaman Siber';
 
         // Mengambil daftar soal langsung dari tabel soal di database
         $daftarSoal = $this->loadSoalFromDatabase($materiId);
@@ -114,7 +179,7 @@ class SiswaController extends Controller
         $request->validate([
             'materi_id' => 'required|integer',
         ]);
-        
+
         $materiId = (int) $request->input('materi_id', 1);
         $daftarSoal = $this->loadSoalFromDatabase($materiId);
         $totalSoal = count($daftarSoal);
@@ -122,7 +187,7 @@ class SiswaController extends Controller
         $jawabanUserMap = [];
 
         foreach ($daftarSoal as $num => $soal) {
-            $jawabanUser = $request->input('jawaban_' . $num);
+            $jawabanUser = $request->input('jawaban_'.$num);
             $jawabanUserMap[$num] = $jawabanUser;
             if ($jawabanUser === $soal['jawaban_benar']) {
                 $benar++;
@@ -140,28 +205,41 @@ class SiswaController extends Controller
 
         $namaModul = ($materi && ! empty($materi->judul))
             ? $materi->judul
-            : 'Modul ' . str_pad((string) $materiId, 2, '0', STR_PAD_LEFT) . ' - Pengenalan Malware & Ancaman Siber';
+            : 'Modul '.str_pad((string) $materiId, 2, '0', STR_PAD_LEFT).' - Pengenalan Malware & Ancaman Siber';
+
+        // Hitung durasi aktual pengerjaan kuis (detik)
+        $sessionStart = session('kuis_mulai_'.$materiId);
+        $serverDetik = $sessionStart ? max(0, now()->timestamp - (int) $sessionStart) : 0;
+        $clientDetik = max(0, (int) $request->input('durasi_detik', 0));
+        $durasiDetik = $serverDetik > 0 ? min($serverDetik, 7200) : min($clientDetik, 7200);
+        session()->forget('kuis_mulai_'.$materiId);
 
         // Simpan hasil pengerjaan kuis ke tabel mengerjakan_kuis & evaluasi_dan_rekap di database
         if (Auth::check()) {
             try {
                 $idKuis = DB::table('soal')->where('idmateri', $materiId)->value('idkuis');
-                if (!$idKuis) {
+                if (! $idKuis) {
                     $idKuis = DB::table('kuis')->value('idkuis');
                 }
-                if (!$idKuis) {
+                if (! $idKuis) {
                     throw new \RuntimeException('Kuis belum tersedia untuk materi ini.');
                 }
 
-                $idMengerjakan = DB::table('mengerjakan_kuis')->insertGetId([
-                    'iduser'            => Auth::id(),
-                    'idkuis'            => $idKuis,
-                    'idmateri'          => $materiId,
-                    'jawabanKuis'       => json_encode($jawabanUserMap),
-                    'nilai_akhir'       => $skor,
-                    'status_kelulusan'  => $skor >= 70 ? 'LULUS' : 'TIDAK LULUS',
+                $kuisPayload = [
+                    'iduser' => Auth::id(),
+                    'idkuis' => $idKuis,
+                    'idmateri' => $materiId,
+                    'jawabanKuis' => json_encode($jawabanUserMap),
+                    'nilai_akhir' => $skor,
+                    'status_kelulusan' => $skor >= 70 ? 'LULUS' : 'TIDAK LULUS',
                     'tanggal_pengerjaan' => now(),
-                ]);
+                ];
+
+                if (Schema::hasColumn('mengerjakan_kuis', 'durasi_detik')) {
+                    $kuisPayload['durasi_detik'] = $durasiDetik;
+                }
+
+                $idMengerjakan = DB::table('mengerjakan_kuis')->insertGetId($kuisPayload);
 
                 // Simpan evaluasi otomatis
                 $evaluasiTeks = $skor >= 85
@@ -192,7 +270,7 @@ class SiswaController extends Controller
 
         session()->flash('kuisTerakhir', $kuisTerakhir);
 
-        return redirect()->route('siswa.nilai')->with('success', 'Kuis berhasil diselesaikan! Skor Anda: ' . $skor);
+        return redirect()->route('siswa.nilai')->with('success', 'Kuis berhasil diselesaikan! Skor Anda: '.$skor);
     }
 
     /**
@@ -214,8 +292,8 @@ class SiswaController extends Controller
                 if ($terakhirDb) {
                     $kuisTerakhir = (object) [
                         'nama_modul' => $terakhirDb->namakuis ?? 'Malware Analysis Fundamentals',
-                        'skor'       => $terakhirDb->nilai_akhir ?? 90,
-                        'tanggal'    => date('d M Y', strtotime($terakhirDb->tanggal_pengerjaan)),
+                        'skor' => $terakhirDb->nilai_akhir ?? 90,
+                        'tanggal' => date('d M Y', strtotime($terakhirDb->tanggal_pengerjaan)),
                     ];
                 }
             } catch (\Throwable $e) {
@@ -289,13 +367,13 @@ class SiswaController extends Controller
                             : ($nilaiTerbaik >= 70 ? 'status-lulus' : 'status-remedial');
 
                         return (object) [
-                            'nama_modul'  => $item->namamateri,
-                            'kategori'    => $item->kategori,
-                            'nilai'       => (int) $nilaiTerbaik,
-                            'total_soal'  => $totalSoal,
-                            'status'      => $status,
+                            'nama_modul' => $item->namamateri,
+                            'kategori' => $item->kategori,
+                            'nilai' => (int) $nilaiTerbaik,
+                            'total_soal' => $totalSoal,
+                            'status' => $status,
                             'status_class' => $statusClass,
-                            'tanggal'     => $item->tanggal_terakhir
+                            'tanggal' => $item->tanggal_terakhir
                                 ? date('d M Y', strtotime($item->tanggal_terakhir))
                                 : null,
                         ];
@@ -321,7 +399,7 @@ class SiswaController extends Controller
      */
     private function loadSoalFromDatabase(int $materiId = 1): array
     {
-        if (!DB::getSchemaBuilder()->hasTable('soal') || !DB::getSchemaBuilder()->hasColumn('soal', 'idmateri')) {
+        if (! DB::getSchemaBuilder()->hasTable('soal') || ! DB::getSchemaBuilder()->hasColumn('soal', 'idmateri')) {
             return [];
         }
 
@@ -344,7 +422,7 @@ class SiswaController extends Controller
                 ],
                 'jawaban_benar' => $row->jawaban_benar ?? '',
                 'tips' => $row->pembahasan ?? 'Baca setiap pilihan dengan cermat sebelum menentukan jawaban.',
-                'modul_terkait' => 'Materi #' . $materiId,
+                'modul_terkait' => 'Materi #'.$materiId,
             ];
         }
 
@@ -362,6 +440,10 @@ class SiswaController extends Controller
         $materiSelesai = 0;
         $totalMateri = 6;
         $evaluasiList = collect();
+        $kuisTerakhirLabel = 'Kuis Terakhir';
+        $kuisTerakhirSkor = '-';
+        $waktuBelajarFormatted = '0j 0m';
+        $persenPenyelesaian = 0;
 
         try {
             $avg = DB::table('mengerjakan_kuis')
@@ -372,12 +454,63 @@ class SiswaController extends Controller
                 $rerataKuis = (int) round($avg);
             }
 
-            $materiSelesai = DB::table('progres_membaca')
-                ->where('iduser', $userId)
-                ->where('status_selesai', 1)
-                ->count();
+            if (Schema::hasTable('progres_membaca')) {
+                $materiSelesai = DB::table('progres_membaca')
+                    ->where('iduser', $userId)
+                    ->where('status_selesai', 1)
+                    ->count();
+            }
 
             $totalMateri = DB::table('materi')->count() ?: 6;
+
+            if (Schema::hasTable('mengerjakan_kuis')) {
+                $kuisCount = DB::table('mengerjakan_kuis')
+                    ->where('iduser', $userId)
+                    ->count();
+
+                $terakhirKuis = DB::table('mengerjakan_kuis')
+                    ->where('iduser', $userId)
+                    ->orderByDesc('idmengerjakan')
+                    ->first();
+
+                if ($terakhirKuis) {
+                    $kuisTerakhirSkor = ((int) ($terakhirKuis->nilai_akhir ?? 0)).'/100';
+
+                    $namaKuisModul = null;
+                    if (! empty($terakhirKuis->idmateri) && Schema::hasTable('materi')) {
+                        $materiPk = (new Materi)->getKeyName();
+                        $materiKuis = DB::table('materi')->where($materiPk, $terakhirKuis->idmateri)->first();
+                        $namaKuisModul = $materiKuis->namamateri ?? $materiKuis->judul ?? null;
+                    }
+                    if (! $namaKuisModul && ! empty($terakhirKuis->idkuis) && Schema::hasTable('kuis')) {
+                        $kuisRow = DB::table('kuis')->where('idkuis', $terakhirKuis->idkuis)->first();
+                        $namaKuisModul = $kuisRow->namakuis ?? null;
+                    }
+                    if ($namaKuisModul) {
+                        $kuisTerakhirLabel = 'Kuis: '.$namaKuisModul;
+                    }
+                }
+            } else {
+                $kuisCount = 0;
+            }
+
+            $totalDetikBaca = 0;
+            if (Schema::hasTable('progres_membaca') && Schema::hasColumn('progres_membaca', 'durasi_detik')) {
+                $totalDetikBaca = (int) DB::table('progres_membaca')
+                    ->where('iduser', $userId)
+                    ->sum('durasi_detik');
+            }
+
+            $totalDetikKuis = 0;
+            if (Schema::hasTable('mengerjakan_kuis') && Schema::hasColumn('mengerjakan_kuis', 'durasi_detik')) {
+                $totalDetikKuis = (int) DB::table('mengerjakan_kuis')
+                    ->where('iduser', $userId)
+                    ->sum('durasi_detik');
+            }
+
+            $waktuBelajarFormatted = $this->formatDurasiDetik($totalDetikBaca + $totalDetikKuis);
+
+            $persenPenyelesaian = $totalMateri > 0 ? min(100, (int) round(($materiSelesai / $totalMateri) * 100)) : 0;
 
             $evaluasiList = DB::table('evaluasi_dan_rekap')
                 ->join('mengerjakan_kuis', 'evaluasi_dan_rekap.idmengerjakan', '=', 'mengerjakan_kuis.idmengerjakan')
@@ -389,12 +522,12 @@ class SiswaController extends Controller
 
         $evaluasiInstruktur = null;
         try {
-            $evaluasiInstruktur = \App\Models\EvaluasiInstruktur::terbaruUntuk((int) $userId);
+            $evaluasiInstruktur = EvaluasiInstruktur::terbaruUntuk((int) $userId);
         } catch (\Throwable $e) {
             // Tabel evaluasi_instruktur belum siap (migrasi belum dijalankan)
         }
 
-        $modulTerakhir = \App\Models\ProgresMembaca::namaMateriTerakhir((int) $userId);
+        $modulTerakhir = ProgresMembaca::namaMateriTerakhir((int) $userId);
 
         $predikat = 'A';
         if ($rerataKuis < 60) {
@@ -405,7 +538,19 @@ class SiswaController extends Controller
             $predikat = 'B+';
         }
 
-        return view('siswa.evaluasi', compact('rerataKuis', 'materiSelesai', 'totalMateri', 'predikat', 'evaluasiList', 'evaluasiInstruktur', 'modulTerakhir'));
+        return view('siswa.evaluasi', compact(
+            'rerataKuis',
+            'materiSelesai',
+            'totalMateri',
+            'predikat',
+            'evaluasiList',
+            'evaluasiInstruktur',
+            'modulTerakhir',
+            'kuisTerakhirLabel',
+            'kuisTerakhirSkor',
+            'waktuBelajarFormatted',
+            'persenPenyelesaian'
+        ));
     }
 
     /**
@@ -450,18 +595,22 @@ class SiswaController extends Controller
             $persenTarget = $targetMingguan > 0 ? min(100, (int) round(($capaianMingguan / $targetMingguan) * 100)) : 0;
             $persenSelesai = $totalModul > 0 ? min(100, (int) round(($totalSelesai / $totalModul) * 100)) : 0;
 
-            // Waktu belajar kumulatif siswa (estimasi 45 menit/modul selesai + 15 menit/kuis)
-            $kuisCount = 0;
-            if (Schema::hasTable('mengerjakan_kuis')) {
-                $kuisCount = DB::table('mengerjakan_kuis')
+            // Waktu belajar kumulatif aktual siswa (durasi baca modul + durasi menjawab kuis)
+            $totalDetikBaca = 0;
+            if (Schema::hasTable('progres_membaca') && Schema::hasColumn('progres_membaca', 'durasi_detik')) {
+                $totalDetikBaca = (int) DB::table('progres_membaca')
                     ->where('iduser', $userId)
-                    ->count();
+                    ->sum('durasi_detik');
             }
 
-            $totalMenit = ($totalSelesai * 45) + ($kuisCount * 15);
-            $jam = floor($totalMenit / 60);
-            $menit = $totalMenit % 60;
-            $waktuBelajarFormatted = "{$jam}j {$menit}m";
+            $totalDetikKuis = 0;
+            if (Schema::hasTable('mengerjakan_kuis') && Schema::hasColumn('mengerjakan_kuis', 'durasi_detik')) {
+                $totalDetikKuis = (int) DB::table('mengerjakan_kuis')
+                    ->where('iduser', $userId)
+                    ->sum('durasi_detik');
+            }
+
+            $waktuBelajarFormatted = $this->formatDurasiDetik($totalDetikBaca + $totalDetikKuis);
 
             // Mengambil semua modul dan mencocokkan progres user saat ini
             $materiList = Materi::orderBy((new Materi)->getKeyName())->get();
@@ -501,14 +650,17 @@ class SiswaController extends Controller
 
                 // Waktu akses terakhir
                 $waktuAkses = '-';
-                if ($progres && !empty($progres->updated_at)) {
+                if ($progres && ! empty($progres->updated_at)) {
                     $waktuAkses = date('d M Y, H:i', strtotime($progres->updated_at));
-                } elseif ($kuisTerbaik && !empty($kuisTerbaik->tanggal_pengerjaan)) {
+                } elseif ($kuisTerbaik && ! empty($kuisTerbaik->tanggal_pengerjaan)) {
                     $waktuAkses = date('d M Y, H:i', strtotime($kuisTerbaik->tanggal_pengerjaan));
                 }
 
-                // Durasi
-                $durasi = $hasAkses ? (!empty($m->durasi) ? $m->durasi : '45 Menit') : '-';
+                // Durasi aktual (baca modul + menjawab kuis pada modul ini)
+                $modulDetikBaca = (int) ($progres->durasi_detik ?? 0);
+                $modulDetikKuis = $kuisList ? (int) $kuisList->sum('durasi_detik') : 0;
+                $modulTotalDetik = $modulDetikBaca + $modulDetikKuis;
+                $durasi = $hasAkses ? $this->formatDurasiDetik($modulTotalDetik) : '-';
 
                 // Status
                 if ($isSelesai) {
@@ -535,8 +687,8 @@ class SiswaController extends Controller
                 return (object) [
                     'id' => $mId,
                     'nomor' => $index + 1,
-                    'judul' => $m->namamateri ?? $m->judul ?? 'Modul ' . ($index + 1),
-                    'sub_text' => 'Modul ' . ($index + 1) . ': ' . ($m->kategori ?? 'Pembelajaran'),
+                    'judul' => $m->namamateri ?? $m->judul ?? 'Modul '.($index + 1),
+                    'sub_text' => 'Modul '.($index + 1).': '.($m->kategori ?? 'Pembelajaran'),
                     'kategori' => $kategori,
                     'tag_class' => $tagClass,
                     'icon_box' => $iconBoxes[$index % count($iconBoxes)],
@@ -624,7 +776,7 @@ class SiswaController extends Controller
                 return (object) [
                     'id' => $mId,
                     'nomor_modul' => $nomor,
-                    'judul' => $m->namamateri ?? $m->judul ?? 'Modul ' . $nomor,
+                    'judul' => $m->namamateri ?? $m->judul ?? 'Modul '.$nomor,
                     'kategori' => $m->kategori ?? 'Cybersecurity Fundamentals',
                     'tanggal_selesai' => $tanggal,
                     'skor' => $skor,
@@ -689,7 +841,7 @@ class SiswaController extends Controller
 
         $namaModul = ($materi && ! empty($materi->judul))
             ? $materi->judul
-            : 'Modul ' . $nomorModul . ' - ' . ($materi->namamateri ?? 'Pembahasan Kuis');
+            : 'Modul '.$nomorModul.' - '.($materi->namamateri ?? 'Pembahasan Kuis');
 
         // Mengambil soal-soal kuis materi ini dari database
         $daftarSoal = $this->loadSoalFromDatabase($materiId);

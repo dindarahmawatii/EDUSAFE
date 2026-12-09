@@ -354,18 +354,31 @@ class AdminController extends Controller
             $totalSiswa = 1;
         }
 
-        // 2. Waktu Belajar Kumulatif
-        // Dihitung aktual dari modul selesai (estimasi 45 menit/modul) + pengerjaan kuis (15 menit/kuis)
+        // 2. Waktu Belajar Kumulatif Aktual (durasi baca modul + durasi menjawab kuis seluruh siswa)
         $waktuBelajarFormatted = '0j 0m';
         try {
-            $kuisCount = 0;
-            if (Schema::hasTable('mengerjakan_kuis')) {
-                $kuisCount = DB::table('mengerjakan_kuis')->count();
+            $totalDetikBaca = 0;
+            if (Schema::hasTable('progres_membaca') && Schema::hasColumn('progres_membaca', 'durasi_detik')) {
+                $totalDetikBaca = (int) DB::table('progres_membaca')->sum('durasi_detik');
             }
-            $totalMenit = ($totalModulSelesai * 45) + ($kuisCount * 15);
-            $jam = floor($totalMenit / 60);
-            $menit = $totalMenit % 60;
-            $waktuBelajarFormatted = "{$jam}j {$menit}m";
+
+            $totalDetikKuis = 0;
+            if (Schema::hasTable('mengerjakan_kuis') && Schema::hasColumn('mengerjakan_kuis', 'durasi_detik')) {
+                $totalDetikKuis = (int) DB::table('mengerjakan_kuis')->sum('durasi_detik');
+            }
+
+            $totalDetik = $totalDetikBaca + $totalDetikKuis;
+            if ($totalDetik > 0 && $totalDetik < 60) {
+                $waktuBelajarFormatted = "{$totalDetik} detik";
+            } elseif ($totalDetik >= 60 && $totalDetik < 3600) {
+                $menit = intdiv($totalDetik, 60);
+                $detik = $totalDetik % 60;
+                $waktuBelajarFormatted = $detik > 0 ? "{$menit}m {$detik}d" : "{$menit} Menit";
+            } else {
+                $jam = intdiv($totalDetik, 3600);
+                $menit = intdiv($totalDetik % 3600, 60);
+                $waktuBelajarFormatted = "{$jam}j {$menit}m";
+            }
         } catch (\Throwable $e) {
             $waktuBelajarFormatted = '0j 0m';
         }
@@ -432,7 +445,31 @@ class AdminController extends Controller
                     $statusClass = 'badge-status-yellow';
                 }
 
-                $durasi = (!empty($m->durasi)) ? $m->durasi : '45 Menit';
+                $durasiDetikModul = 0;
+                if (Schema::hasTable('progres_membaca') && Schema::hasColumn('progres_membaca', 'durasi_detik')) {
+                    $durasiDetikModul += (int) DB::table('progres_membaca')
+                        ->where('idmateri', $mId)
+                        ->sum('durasi_detik');
+                }
+                if (Schema::hasTable('mengerjakan_kuis') && Schema::hasColumn('mengerjakan_kuis', 'durasi_detik') && Schema::hasColumn('mengerjakan_kuis', 'idmateri')) {
+                    $durasiDetikModul += (int) DB::table('mengerjakan_kuis')
+                        ->where('idmateri', $mId)
+                        ->sum('durasi_detik');
+                }
+
+                if ($durasiDetikModul <= 0) {
+                    $durasi = '-';
+                } elseif ($durasiDetikModul < 60) {
+                    $durasi = "{$durasiDetikModul} detik";
+                } elseif ($durasiDetikModul < 3600) {
+                    $mMenit = intdiv($durasiDetikModul, 60);
+                    $mDetik = $durasiDetikModul % 60;
+                    $durasi = $mDetik > 0 ? "{$mMenit}m {$mDetik}d" : "{$mMenit} Menit";
+                } else {
+                    $mJam = intdiv($durasiDetikModul, 3600);
+                    $mMenit = intdiv($durasiDetikModul % 3600, 60);
+                    $durasi = "{$mJam}j {$mMenit}m";
+                }
 
                 return (object) [
                     'id' => $mId,
@@ -603,40 +640,35 @@ class AdminController extends Controller
             $modulPopulerSubtext = '0 aktivitas tercatat';
         }
 
-        // 3. Rata-rata Waktu yang Dibutuhkan untuk Menyelesaikan per Modul
+        // 3. Rata-rata Waktu Aktual yang Dibutuhkan untuk Menyelesaikan per Modul (baca + kuis)
         $rerataWaktu = '0 Menit';
         try {
             $totalModulDikerjakan = 0;
+            $totalDetikAktual = 0;
+
             if (Schema::hasTable('progres_membaca')) {
                 $totalModulDikerjakan = DB::table('progres_membaca')->where('status_selesai', 1)->count();
-            }
-            if ($totalModulDikerjakan === 0 && Schema::hasTable('mengerjakan_kuis')) {
-                $totalModulDikerjakan = DB::table('mengerjakan_kuis')->count();
-            }
-
-            if ($totalModulDikerjakan > 0) {
-                $durasiMateriMenit = 0;
-                if (Schema::hasColumn('materi', 'durasi')) {
-                    $durasiList = Materi::pluck('durasi')->filter();
-                    if ($durasiList->isNotEmpty()) {
-                        $sum = 0;
-                        foreach ($durasiList as $d) {
-                            preg_match('/(\d+)/', (string) $d, $matches);
-                            $sum += isset($matches[1]) ? (int) $matches[1] : 30;
-                        }
-                        $durasiMateriMenit = $sum / $durasiList->count();
-                    }
+                if (Schema::hasColumn('progres_membaca', 'durasi_detik')) {
+                    $totalDetikAktual += (int) DB::table('progres_membaca')->sum('durasi_detik');
                 }
+            }
 
-                if ($durasiMateriMenit <= 0) {
-                    $waktuKuis = 15;
-                    if (Schema::hasTable('kuis')) {
-                        $waktuKuis = (int) (DB::table('kuis')->avg('waktuPengerjaan') ?: 15);
-                    }
-                    $durasiMateriMenit = $waktuKuis + 15; // 30 Menit rata-rata penyelesaian modul & kuis
+            $totalKuisDikerjakan = 0;
+            if (Schema::hasTable('mengerjakan_kuis')) {
+                $totalKuisDikerjakan = DB::table('mengerjakan_kuis')->count();
+                if (Schema::hasColumn('mengerjakan_kuis', 'durasi_detik')) {
+                    $totalDetikAktual += (int) DB::table('mengerjakan_kuis')->sum('durasi_detik');
                 }
+            }
 
-                $rerataWaktu = number_format($durasiMateriMenit, 1) . ' Menit';
+            $pembagi = max($totalModulDikerjakan, $totalKuisDikerjakan);
+            if ($pembagi > 0 && $totalDetikAktual > 0) {
+                $rerataDetik = $totalDetikAktual / $pembagi;
+                if ($rerataDetik < 60) {
+                    $rerataWaktu = round($rerataDetik) . ' Detik';
+                } else {
+                    $rerataWaktu = number_format($rerataDetik / 60, 1) . ' Menit';
+                }
             }
         } catch (\Throwable $e) {
             $rerataWaktu = '0 Menit';
