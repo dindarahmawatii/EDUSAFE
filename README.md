@@ -1,58 +1,95 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+<p align="center"><a href="https://github.com/dindarahmawatii/EDUSAFE" target="_blank"><img src="docs/logo.svg" width="400" alt="EduSafe Logo"></a></p>
 
 <p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
+<img src="https://img.shields.io/badge/Laravel-0B2E91?style=flat&logo=laravel&logoColor=white" alt="Laravel">
+<img src="https://img.shields.io/badge/Vite-0B2E91?style=flat&logo=vite&logoColor=white" alt="Vite">
+<img src="https://img.shields.io/badge/MySQL-0B2E91?style=flat&logo=mysql&logoColor=white" alt="MySQL">
+<img src="https://img.shields.io/badge/Status-Dalam%20Pengembangan-0B2E91?style=flat" alt="Status">
 </p>
 
-## About Laravel
+## Tentang EduSafe
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+EduSafe adalah platform pembelajaran online berbasis web yang dirancang untuk memberikan edukasi mengenai bahaya malware di dunia digital. Pengguna dapat mempelajari materi tentang jenis-jenis malware, cara penyebaran, dan pencegahannya, lalu mengukur pemahaman melalui kuis interaktif. Seluruh konten dikelola oleh Admin, sementara User fokus belajar dan memantau hasilnya. Fitur EduSafe mengacu pada Kebutuhan Fungsional (KF) dalam dokumen SKPL:
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+- **Login** User dan Admin dengan validasi data dan autentikasi sesi (KF-01).
+- **Tampilkan Materi** edukasi bahaya malware yang tersusun per bab (KF-02).
+- **Kerjakan Kuis** dan jawaban diproses oleh sistem (KF-03).
+- **Hitung Nilai** otomatis berdasarkan jawaban dan tersimpan di sistem (KF-04).
+- **Tampilkan Nilai** hasil kuis beserta pembahasan (KF-05).
+- **Kelola Materi** oleh Admin: tambah, ubah, dan hapus materi (KF-06).
+- **Kelola Kuis** oleh Admin: buat, edit, dan hapus soal beserta kunci jawaban (KF-07).
+- **Kelola Evaluasi** oleh Admin: beri evaluasi atau saran berdasarkan nilai User (KF-08).
+- **Cetak Rekap** hasil pengerjaan kuis dalam bentuk laporan PDF (KF-09).
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+EduSafe dapat diakses melalui browser modern tanpa instalasi tambahan, dengan seluruh antarmuka dalam Bahasa Indonesia.
 
-## Learning Laravel
+## Materi Pembelajaran
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+EduSafe menyediakan kurikulum terstruktur yang terdiri dari 5 modul:
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+1. Bab 1: Pendahuluan Malware & Anatomi Ancaman Siber
+2. Bab 2: Ciri-Ciri Sistem Terinfeksi & Indikator Kompromi (IoC)
+3. Bab 3: Jenis-Jenis Malware Klasik & Cara Penyebarannya
+4. Bab 4: Ancaman Malware Tingkat Menengah & Lanjutan
+5. Bab 5: Strategi Mitigasi, Pertahanan Berlapis & Respons Insiden
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+## Halaman Utama
 
-## Agentic Development
+| Halaman | Route | Fungsi |
+|---------|-------|--------|
+| Beranda | `/beranda` | Daftar modul materi dan akses ke kuis |
+| Nilai | `/siswa/nilai` | Ringkasan nilai dan detail nilai per modul |
+| Evaluasi | `/siswa/evaluasi` | Catatan evaluasi dari Admin |
+| Rekap | `/siswa/rekap` | Rekap aktivitas dan status penyelesaian modul |
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+## Instalasi
+
+Pastikan PHP, Composer, Node.js, dan MySQL sudah terpasang, lalu jalankan:
 
 ```bash
-composer require laravel/boost --dev
+git clone https://github.com/dindarahmawatii/EDUSAFE.git
+cd EDUSAFE
 
-php artisan boost:install
+composer install
+npm install
+
+cp .env.example .env
+php artisan key:generate
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Atur koneksi database di file `.env` (misalnya `DB_DATABASE=edusafe`), kemudian:
 
-## Contributing
+```bash
+php artisan migrate
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+npm run dev
+php artisan serve
+```
 
-## Code of Conduct
+Buka `http://127.0.0.1:8000` di browser.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## Dibangun Dengan
 
-## Security Vulnerabilities
+EduSafe dibangun di atas [Laravel](https://laravel.com) dengan [Vite](https://vitejs.dev) sebagai build tool dan MySQL sebagai basis data. Keamanan dijaga lewat autentikasi sesi, enkripsi password (bcrypt), dan proteksi CSRF.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Tim Pengembang
 
-## License
+Kelas 2-B, Program Studi Teknologi Rekayasa Perangkat Lunak, Politeknik Negeri Madiun (2026).
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+| Nama | NIM |
+|------|-----|
+| Dinda Rahmawati | 254311038 |
+| Octha Fitrian Auliya Mustain | 254311048 |
+| Willman Tegar Pradana | 254311049 |
+
+## Kontribusi
+
+Terima kasih sudah tertarik berkontribusi pada EduSafe. Silakan fork repository ini, buat branch baru untuk perubahanmu, lalu ajukan Pull Request. Untuk saran atau laporan bug, buka tab [Issues](https://github.com/dindarahmawatii/EDUSAFE/issues) di repository ini.
+
+## Keamanan
+
+Jika kamu menemukan celah keamanan pada EduSafe, mohon jangan dipublikasikan di Issues. Hubungi tim pengembang secara langsung agar bisa segera ditangani.
+
+## Lisensi
+
+EduSafe dikembangkan untuk keperluan akademik di Politeknik Negeri Madiun. Framework [Laravel](https://laravel.com) yang menjadi dasarnya berlisensi [MIT](https://opensource.org/licenses/MIT).
