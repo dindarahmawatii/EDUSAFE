@@ -56,10 +56,6 @@
                 </button>
             </form>
             <div class="auth-links">
-<<<<<<< HEAD
-=======
-                <a href="{{ route('forgot-password') }}" class="link-forgot">Forgot password?</a>
->>>>>>> 8c27acf1e22ffe9928b0ff3698d6b00921381e80
                 <a href="{{ route('register') }}" class="link-register">Buat Akun</a>
             </div>
         </div>

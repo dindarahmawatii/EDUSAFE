@@ -460,6 +460,65 @@ body {
     cursor: pointer;
 }
 
+.rekap-flow-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.rekap-step-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.rekap-select {
+    padding: 7px 12px;
+    border: 1px solid #CBD5E1;
+    border-radius: 6px;
+    font-size: 13px;
+    color: #0F172A;
+    background: #FFFFFF;
+    min-width: 190px;
+}
+
+.rekap-btn-primary {
+    padding: 8px 16px;
+    font-size: 13px;
+    border: none;
+    border-radius: 6px;
+    background: #00288A;
+    color: #FFFFFF;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.rekap-btn-primary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.rekap-end-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: #00288A;
+    background: #DBEAFE;
+    padding: 6px 12px;
+    border-radius: 999px;
+}
+
+.row-print-hidden {
+    display: none !important;
+}
+
+@media print {
+    .rekap-flow-box {
+        display: none !important;
+    }
+}
+
 /* FOOTER ADMIN */
 .admin-footer {
     background: #EBF3FF;

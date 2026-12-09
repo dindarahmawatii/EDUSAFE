@@ -21,6 +21,13 @@
     <main class="flex-grow flex justify-center items-center px-4 py-6">
         <div class="bg-white/80 backdrop-blur-md border border-blue-50 p-8 rounded-2xl shadow-sm w-[460px]">
 
+            <div class="mb-3">
+                <a href="{{ route('login') }}" class="inline-flex items-center gap-1 text-xs font-medium text-gray-500 hover:text-blue-900 transition">
+                    <span>←</span>
+                    <span>Kembali</span>
+                </a>
+            </div>
+
             <h2 class="text-xl font-bold text-blue-950 mb-1">Buat Akun Baru</h2>
             <p class="text-xs text-gray-400 mb-6">Lengkapi data di bawah untuk memulai.</p>
 
@@ -68,7 +75,7 @@
                 </div>
 
                 <button type="submit" id="btn-submit" class="w-full bg-[#001d6c] text-white py-3 rounded-xl text-xs font-medium hover:bg-blue-900 transition flex items-center justify-center gap-2 shadow-md">
-                    <span id="btn-text">Daftar Sekarang &rarr;</span>
+                    <span id="btn-text">Daftar Sekarang →</span>
                     <svg id="btn-spinner" class="hidden animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                         <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                         <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
