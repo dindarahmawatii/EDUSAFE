@@ -1,0 +1,41 @@
+services:
+  app:
+    build: .
+    container_name: edusafe-app
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./storage:/var/www/html/storage
+      - ./.env:/var/www/html/.env
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - edusafe-net
+
+  db:
+    image: mysql:8.0
+    container_name: edusafe-db
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: edusafe
+      MYSQL_ROOT_PASSWORD: edusafe_root_password
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-pedusafe_root_password"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - edusafe-net
+
+volumes:
+  db-data:
+
+networks:
+  edusafe-net:
+    driver: bridge
