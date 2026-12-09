@@ -2,6 +2,20 @@
 
 @section('title', 'EDUSAFE - Dashboard Admin')
 
+@push('styles')
+<style nonce="{{ $cspNonce ?? '' }}">
+    .row-menu-btn { background: none; border: 0; font-size: 20px; line-height: 1; cursor: pointer; padding: 4px 10px; border-radius: 6px; color: #64748B; }
+    .row-menu-btn:hover, .row-menu-btn[aria-expanded="true"] { background: #F1F5F9; color: #0F172A; }
+    .row-menu-list { position: fixed; z-index: 1000; min-width: 150px; background: #FFF; border: 1px solid #E2E8F0; border-radius: 10px; box-shadow: 0 10px 25px rgba(15, 23, 42, .12); padding: 6px; }
+    .row-menu-list[hidden] { display: none; }
+    .row-menu-list button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 9px 12px; font-size: 13px; font-weight: 600; color: #334155; border-radius: 6px; cursor: pointer; }
+    .row-menu-list button:hover { background: #F1F5F9; }
+    .row-menu-list button.danger { color: #DC2626; }
+    .row-menu-list button.danger:hover { background: #FEE2E2; }
+    .materi-view-box { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 10px 12px; font-size: 14px; color: #334155; white-space: pre-wrap; word-break: break-word; max-height: 260px; overflow: auto; }
+</style>
+@endpush
+
 @section('content')
 <div class="admin-page-wrapper">
     <div class="admin-container">
@@ -133,7 +147,9 @@
                                     @endif
                                 </td>
                                 <td><span class="badge-status-green">Aktif</span></td>
-                                <td class="action-dots">⋮</td>
+                                <td class="action-dots">
+                                    <button type="button" class="row-menu-btn" data-materi-menu="{{ $materi->getKey() }}" aria-haspopup="true" aria-expanded="false" aria-label="Menu aksi untuk {{ $materi->judul }}">⋮</button>
+                                </td>
                             </tr>
                         @empty
                             <tr>
@@ -298,6 +314,86 @@
         </form>
     </div>
 </div>
+
+<!-- MENU TITIK TIGA MATERI (dipakai bersama semua baris, posisinya dihitung lewat JS) -->
+<div id="menuAksiMateri" class="row-menu-list" role="menu" hidden>
+    <button type="button" role="menuitem" data-materi-action="lihat">👁 Lihat</button>
+    <button type="button" role="menuitem" data-materi-action="edit">✏️ Edit</button>
+    <button type="button" role="menuitem" class="danger" data-materi-action="hapus">🗑 Hapus</button>
+</div>
+
+<form id="formHapusMateri" method="POST" action="" style="display: none;">
+    @csrf
+    @method('DELETE')
+</form>
+
+<!-- MODAL LIHAT MATERI -->
+<div id="modalLihatMateri" class="modal-overlay">
+    <div class="modal-card" style="max-width: 640px;">
+        <div class="modal-header">
+            <h3 id="lihatJudul">Detail Materi</h3>
+            <span class="modal-close" data-materi-action="lihat-close">&times;</span>
+        </div>
+        <div class="form-group"><label>Kategori</label><div class="materi-view-box" id="lihatKategori"></div></div>
+        <div class="form-group"><label>Ringkasan / Deskripsi Singkat</label><div class="materi-view-box" id="lihatDeskripsi"></div></div>
+        <div class="form-group"><label>Isi Materi Lengkap</label><div class="materi-view-box" id="lihatKonten"></div></div>
+        <div class="modal-actions">
+            <button type="button" class="btn-cancel" data-materi-action="lihat-close">Tutup</button>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL EDIT MATERI -->
+<div id="modalEditMateri" class="modal-overlay">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3>Edit Materi</h3>
+            <span class="modal-close" data-materi-action="edit-close">&times;</span>
+        </div>
+
+        <form id="formEditMateri" action="" method="POST">
+            @csrf
+            @method('PUT')
+
+            <div class="form-group">
+                <label>Judul Materi</label>
+                <input type="text" name="judul" id="edit_judul" required>
+            </div>
+
+            <div class="form-group">
+                <label>Kategori Modul</label>
+                <input type="text" name="kategori" id="edit_kategori" required>
+            </div>
+
+            <div class="form-group">
+                <label>Ringkasan / Deskripsi Singkat</label>
+                <textarea name="deskripsi" id="edit_deskripsi" rows="2" required></textarea>
+            </div>
+
+            <div class="form-group">
+                <label>Isi Materi Lengkap (Format Teks)</label>
+                <textarea name="konten" id="edit_konten" rows="6" required></textarea>
+            </div>
+
+            <div class="modal-actions">
+                <button type="button" class="btn-cancel" data-materi-action="edit-close">Batal</button>
+                <button type="submit" class="btn-submit">Simpan Perubahan</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@php
+    // Data materi untuk modal Lihat/Edit. Nilai mentah dari DB (bukan accessor) supaya form Edit terisi apa adanya.
+    $materiJs = $materiList->mapWithKeys(function ($m) {
+        return [$m->getKey() => [
+            'judul'     => $m->judul,
+            'kategori'  => $m->kategori,
+            'deskripsi' => $m->getRawOriginal('deskripsi') ?? '',
+            'konten'    => $m->getRawOriginal('konten') ?? $m->getRawOriginal('isi_teks') ?? '',
+        ]];
+    });
+@endphp
 
 <script nonce="{{ $cspNonce ?? '' }}">
     // Data tabel diambil dari database; tidak ada lagi array soal hardcode.
@@ -478,6 +574,116 @@
 
         const formKuis = document.getElementById('formKuis');
         if (formKuis) formKuis.addEventListener('submit', handleFormKuisSubmit);
+    });
+
+    // ===== Menu titik tiga materi: Lihat / Edit / Hapus =====
+    const daftarMateri = @json($materiJs);
+    const updateMateriUrl = @json(url('/admin/materi'));
+    let materiAktifId = null;
+    let tombolMenuAktif = null;
+
+    function tutupMenuMateri() {
+        const menu = document.getElementById('menuAksiMateri');
+        if (menu) menu.hidden = true;
+        if (tombolMenuAktif) tombolMenuAktif.setAttribute('aria-expanded', 'false');
+        tombolMenuAktif = null;
+        materiAktifId = null;
+    }
+
+    function bukaMenuMateri(tombol) {
+        const id = tombol.dataset.materiMenu;
+        const menu = document.getElementById('menuAksiMateri');
+        const sedangTerbukaDiTombolIni = !menu.hidden && tombolMenuAktif === tombol;
+        tutupMenuMateri();
+        if (sedangTerbukaDiTombolIni) return;
+
+        materiAktifId = id;
+        tombolMenuAktif = tombol;
+        tombol.setAttribute('aria-expanded', 'true');
+        menu.hidden = false;
+
+        // position: fixed supaya tidak terpotong overflow tabel
+        const r = tombol.getBoundingClientRect();
+        const w = menu.offsetWidth;
+        const h = menu.offsetHeight;
+        const left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8));
+        let top = r.bottom + 4;
+        if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 4);
+        menu.style.left = left + 'px';
+        menu.style.top = top + 'px';
+    }
+
+    function setModalMateri(idModal, show) {
+        document.getElementById(idModal).style.display = show ? 'flex' : 'none';
+    }
+
+    function lihatMateri(id) {
+        const m = daftarMateri[id];
+        if (!m) return;
+        document.getElementById('lihatJudul').textContent = m.judul || '-';
+        document.getElementById('lihatKategori').textContent = m.kategori || '-';
+        document.getElementById('lihatDeskripsi').textContent = m.deskripsi || '-';
+        document.getElementById('lihatKonten').textContent = m.konten || '-';
+        setModalMateri('modalLihatMateri', true);
+    }
+
+    function editMateri(id) {
+        const m = daftarMateri[id];
+        if (!m) return;
+        document.getElementById('formEditMateri').action = `${updateMateriUrl}/${encodeURIComponent(id)}`;
+        document.getElementById('edit_judul').value = m.judul || '';
+        document.getElementById('edit_kategori').value = m.kategori || '';
+        document.getElementById('edit_deskripsi').value = m.deskripsi || '';
+        document.getElementById('edit_konten').value = m.konten || '';
+        setModalMateri('modalEditMateri', true);
+    }
+
+    function hapusMateri(id) {
+        const m = daftarMateri[id];
+        if (!m) return;
+        const jumlahSoal = daftarSoalKuis.filter(s => String(s.materi_id) === String(id)).length;
+        let pesan = `Hapus materi "${m.judul}"?`;
+        if (jumlahSoal > 0) pesan += `\n${jumlahSoal} soal kuis pada materi ini juga akan ikut terhapus.`;
+        pesan += '\nProgres baca siswa pada materi ini juga ikut terhapus. Tindakan ini tidak bisa dibatalkan.';
+        if (!confirm(pesan)) return;
+
+        const form = document.getElementById('formHapusMateri');
+        form.action = `${updateMateriUrl}/${encodeURIComponent(id)}`;
+        form.submit();
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        document.addEventListener('click', function (e) {
+            const tombol = e.target.closest('[data-materi-menu]');
+            if (tombol) { bukaMenuMateri(tombol); return; }
+
+            const aksiEl = e.target.closest('[data-materi-action]');
+            if (aksiEl) {
+                const aksiMateri = aksiEl.dataset.materiAction;
+                if (aksiMateri === 'lihat-close') { setModalMateri('modalLihatMateri', false); return; }
+                if (aksiMateri === 'edit-close') { setModalMateri('modalEditMateri', false); return; }
+
+                const id = materiAktifId;
+                tutupMenuMateri();
+                if (id === null) return;
+                if (aksiMateri === 'lihat') lihatMateri(id);
+                else if (aksiMateri === 'edit') editMateri(id);
+                else if (aksiMateri === 'hapus') hapusMateri(id);
+                return;
+            }
+
+            tutupMenuMateri();
+        });
+
+        document.addEventListener('keydown', function (e) {
+            if (e.key !== 'Escape') return;
+            tutupMenuMateri();
+            setModalMateri('modalLihatMateri', false);
+            setModalMateri('modalEditMateri', false);
+        });
+
+        window.addEventListener('resize', tutupMenuMateri);
+        window.addEventListener('scroll', tutupMenuMateri, true);
     });
 </script>
 @endsection
