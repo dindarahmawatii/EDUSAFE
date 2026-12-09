@@ -46,6 +46,7 @@ Route::middleware('auth')->group(function () {
     Route::prefix('siswa')->name('siswa.')->controller(SiswaController::class)->group(function () {
         Route::get('/materi', 'materi')->name('materi');
         Route::get('/materi/{id}', 'bacaMateri')->name('baca-materi');
+        Route::post('/materi/{id}/catat-waktu', 'catatWaktuBaca')->whereNumber('id')->name('materi.catat-waktu');
 
         Route::get('/kuis/{id?}', 'kuis')->name('kuis');
         Route::post('/kuis/submit', 'submitKuis')->name('kuis.submit');

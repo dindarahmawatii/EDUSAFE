@@ -16,10 +16,11 @@ class MengerjakanKuis extends Model
     public $timestamps = false;
 
     protected $fillable = [
-    'idkuis',
-    'idmateri',
-    'jawabanKuis',
-    'tanggal_pengerjaan',
+        'idkuis',
+        'idmateri',
+        'jawabanKuis',
+        'durasi_detik',
+        'tanggal_pengerjaan',
     ];
 
     public function getKeyName(): string

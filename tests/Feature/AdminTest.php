@@ -26,6 +26,7 @@ class AdminTest extends TestCase
                 $table->text('jawabanKuis')->nullable();
                 $table->integer('nilai_akhir')->nullable();
                 $table->string('status_kelulusan')->nullable();
+                $table->unsignedInteger('durasi_detik')->default(0);
                 $table->timestamp('tanggal_pengerjaan')->nullable();
                 $table->timestamps();
             });
@@ -37,6 +38,7 @@ class AdminTest extends TestCase
                 $table->unsignedBigInteger('iduser')->nullable();
                 $table->unsignedBigInteger('idmateri')->nullable();
                 $table->boolean('status_selesai')->default(0);
+                $table->unsignedInteger('durasi_detik')->default(0);
                 $table->timestamps();
             });
         }
@@ -265,7 +267,7 @@ class AdminTest extends TestCase
             'konten' => 'Penjelasan analisis data TCP/IP.',
         ]);
 
-        // Simpan pengerjaan kuis lulus
+        // Simpan pengerjaan kuis lulus (durasi 10 menit = 600 detik)
         DB::table('mengerjakan_kuis')->insert([
             'iduser' => $siswa->id,
             'idkuis' => 1,
@@ -273,14 +275,16 @@ class AdminTest extends TestCase
             'jawabanKuis' => json_encode(['1' => 'A']),
             'nilai_akhir' => 90,
             'status_kelulusan' => 'LULUS',
+            'durasi_detik' => 600,
             'tanggal_pengerjaan' => now(),
         ]);
 
-        // Catat progres membaca modul selesai
+        // Catat progres membaca modul selesai (durasi 20 menit = 1200 detik)
         DB::table('progres_membaca')->insert([
             'iduser' => $siswa->id,
             'idmateri' => $materi->getKey(),
             'status_selesai' => 1,
+            'durasi_detik' => 1200,
             'updated_at' => now(),
         ]);
 
