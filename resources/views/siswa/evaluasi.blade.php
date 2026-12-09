@@ -58,9 +58,9 @@
                     <div class="stat-row-item">
                         <div class="stat-row-left">
                             <span class="stat-icon-box">📊</span>
-                            <span>Kuis Modul 4</span>
+                            <span>{{ $kuisTerakhirLabel ?? 'Kuis Terakhir' }}</span>
                         </div>
-                        <strong>95/100</strong>
+                        <strong>{{ $kuisTerakhirSkor ?? '-' }}</strong>
                     </div>
 
                     <div class="stat-row-item">
@@ -68,7 +68,7 @@
                             <span class="stat-icon-box">⏱️</span>
                             <span>Waktu Belajar</span>
                         </div>
-                        <strong>42 Jam</strong>
+                        <strong>{{ $waktuBelajarFormatted ?? '0j 0m' }}</strong>
                     </div>
 
                     <div class="stat-row-item">
@@ -76,7 +76,7 @@
                             <span class="stat-icon-box">🎯</span>
                             <span>Penyelesaian</span>
                         </div>
-                        <strong>85%</strong>
+                        <strong>{{ $persenPenyelesaian ?? 0 }}%</strong>
                     </div>
                 </div>
             </div>

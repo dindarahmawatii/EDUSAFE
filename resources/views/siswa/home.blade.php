@@ -15,7 +15,7 @@
         
         <div class="hero-actions">
             <!-- Tombol Materi dengan ID khusus untuk Smooth Scroll JS -->
-            <a href="javascript:void(0);" id="btn-scroll-materi" class="btn btn-light">Materi</a>
+            <a href="#materi-section" id="btn-scroll-materi" class="btn btn-light">Materi</a>
             <a href="{{ route('siswa.kuis') }}" class="btn btn-dark">Kuis</a>
         </div>
     </section>
@@ -112,7 +112,7 @@
 @endsection
 
 @push('scripts')
-<script>
+<script nonce="{{ $cspNonce ?? '' }}">
     document.getElementById('btn-scroll-materi').addEventListener('click', function(e) {
         e.preventDefault();
         const target = document.getElementById('materi-section');

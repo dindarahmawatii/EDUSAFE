@@ -46,6 +46,7 @@ Route::middleware('auth')->group(function () {
     Route::prefix('siswa')->name('siswa.')->controller(SiswaController::class)->group(function () {
         Route::get('/materi', 'materi')->name('materi');
         Route::get('/materi/{id}', 'bacaMateri')->name('baca-materi');
+        Route::post('/materi/{id}/catat-waktu', 'catatWaktuBaca')->whereNumber('id')->name('materi.catat-waktu');
 
         Route::get('/kuis/{id?}', 'kuis')->name('kuis');
         Route::post('/kuis/submit', 'submitKuis')->name('kuis.submit');
@@ -72,7 +73,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::get('/evaluasi/{id?}', [AdminController::class, 'evaluasi'])->whereNumber('id')->name('evaluasi');
     Route::post('/evaluasi/{id}', [AdminController::class, 'storeEvaluasi'])->whereNumber('id')->name('evaluasi.store');
 
-    Route::view('/laporan', 'admin.laporan')->name('laporan');
+    Route::get('/laporan', [AdminController::class, 'laporan'])->name('laporan');
     Route::get('/rekap', [AdminController::class, 'rekap'])->name('rekap');
 
     Route::post('/materi/store', [AdminController::class, 'storeMateri'])->name('materi.store');

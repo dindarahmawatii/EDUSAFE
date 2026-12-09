@@ -8,6 +8,7 @@ use App\Models\ProgresMembaca;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
@@ -353,18 +354,31 @@ class AdminController extends Controller
             $totalSiswa = 1;
         }
 
-        // 2. Waktu Belajar Kumulatif
-        // Dihitung aktual dari modul selesai (estimasi 45 menit/modul) + pengerjaan kuis (15 menit/kuis)
+        // 2. Waktu Belajar Kumulatif Aktual (durasi baca modul + durasi menjawab kuis seluruh siswa)
         $waktuBelajarFormatted = '0j 0m';
         try {
-            $kuisCount = 0;
-            if (Schema::hasTable('mengerjakan_kuis')) {
-                $kuisCount = DB::table('mengerjakan_kuis')->count();
+            $totalDetikBaca = 0;
+            if (Schema::hasTable('progres_membaca') && Schema::hasColumn('progres_membaca', 'durasi_detik')) {
+                $totalDetikBaca = (int) DB::table('progres_membaca')->sum('durasi_detik');
             }
-            $totalMenit = ($totalModulSelesai * 45) + ($kuisCount * 15);
-            $jam = floor($totalMenit / 60);
-            $menit = $totalMenit % 60;
-            $waktuBelajarFormatted = "{$jam}j {$menit}m";
+
+            $totalDetikKuis = 0;
+            if (Schema::hasTable('mengerjakan_kuis') && Schema::hasColumn('mengerjakan_kuis', 'durasi_detik')) {
+                $totalDetikKuis = (int) DB::table('mengerjakan_kuis')->sum('durasi_detik');
+            }
+
+            $totalDetik = $totalDetikBaca + $totalDetikKuis;
+            if ($totalDetik > 0 && $totalDetik < 60) {
+                $waktuBelajarFormatted = "{$totalDetik} detik";
+            } elseif ($totalDetik >= 60 && $totalDetik < 3600) {
+                $menit = intdiv($totalDetik, 60);
+                $detik = $totalDetik % 60;
+                $waktuBelajarFormatted = $detik > 0 ? "{$menit}m {$detik}d" : "{$menit} Menit";
+            } else {
+                $jam = intdiv($totalDetik, 3600);
+                $menit = intdiv($totalDetik % 3600, 60);
+                $waktuBelajarFormatted = "{$jam}j {$menit}m";
+            }
         } catch (\Throwable $e) {
             $waktuBelajarFormatted = '0j 0m';
         }
@@ -431,7 +445,31 @@ class AdminController extends Controller
                     $statusClass = 'badge-status-yellow';
                 }
 
-                $durasi = (!empty($m->durasi)) ? $m->durasi : '45 Menit';
+                $durasiDetikModul = 0;
+                if (Schema::hasTable('progres_membaca') && Schema::hasColumn('progres_membaca', 'durasi_detik')) {
+                    $durasiDetikModul += (int) DB::table('progres_membaca')
+                        ->where('idmateri', $mId)
+                        ->sum('durasi_detik');
+                }
+                if (Schema::hasTable('mengerjakan_kuis') && Schema::hasColumn('mengerjakan_kuis', 'durasi_detik') && Schema::hasColumn('mengerjakan_kuis', 'idmateri')) {
+                    $durasiDetikModul += (int) DB::table('mengerjakan_kuis')
+                        ->where('idmateri', $mId)
+                        ->sum('durasi_detik');
+                }
+
+                if ($durasiDetikModul <= 0) {
+                    $durasi = '-';
+                } elseif ($durasiDetikModul < 60) {
+                    $durasi = "{$durasiDetikModul} detik";
+                } elseif ($durasiDetikModul < 3600) {
+                    $mMenit = intdiv($durasiDetikModul, 60);
+                    $mDetik = $durasiDetikModul % 60;
+                    $durasi = $mDetik > 0 ? "{$mMenit}m {$mDetik}d" : "{$mMenit} Menit";
+                } else {
+                    $mJam = intdiv($durasiDetikModul, 3600);
+                    $mMenit = intdiv($durasiDetikModul % 3600, 60);
+                    $durasi = "{$mJam}j {$mMenit}m";
+                }
 
                 return (object) [
                     'id' => $mId,
@@ -519,6 +557,215 @@ class AdminController extends Controller
             'statusTarget',
             'rekapModul',
             'riwayatSiswa'
+        ));
+    }
+
+    /**
+     * Halaman laporan sistem: menampilkan data aktual tingkat kelulusan,
+     * modul paling sering dibuka, rerata waktu penyelesaian per modul,
+     * serta rekapitulasi aktivitas bulanan.
+     */
+    public function laporan(): View
+    {
+        // 1. Data Aktual Tingkat Kelulusan Kuis
+        $totalKuis = 0;
+        $totalLulus = 0;
+        $tingkatKelulusan = 0;
+        $kelulusanSubtext = 'Belum ada kuis dikerjakan';
+
+        try {
+            if (Schema::hasTable('mengerjakan_kuis')) {
+                $totalKuis = DB::table('mengerjakan_kuis')->count();
+                $totalLulus = DB::table('mengerjakan_kuis')
+                    ->where(function ($q) {
+                        $q->where('status_kelulusan', 'LULUS')
+                            ->orWhere('nilai_akhir', '>=', 70);
+                    })
+                    ->count();
+
+                if ($totalKuis > 0) {
+                    $tingkatKelulusan = round(($totalLulus / $totalKuis) * 100, 1);
+                    $kelulusanSubtext = "Total {$totalLulus} dari {$totalKuis} kuis berhasil lulus";
+                }
+            }
+        } catch (\Throwable $e) {
+            $tingkatKelulusan = 0;
+            $kelulusanSubtext = 'Belum ada kuis dikerjakan';
+        }
+
+        // 2. Modul Paling Populer / Sering Dibuka
+        $modulPopulerNama = 'Belum ada data';
+        $modulPopulerSubtext = '0 aktivitas tercatat';
+        $topMateriId = null;
+        $topAktivitasCount = 0;
+
+        try {
+            if (Schema::hasTable('progres_membaca')) {
+                $topProgres = DB::table('progres_membaca')
+                    ->select('idmateri', DB::raw('count(*) as total'))
+                    ->groupBy('idmateri')
+                    ->orderByDesc('total')
+                    ->first();
+
+                if ($topProgres) {
+                    $topMateriId = $topProgres->idmateri;
+                    $topAktivitasCount = (int) $topProgres->total;
+                }
+            }
+
+            if (! $topMateriId && Schema::hasTable('mengerjakan_kuis') && Schema::hasColumn('mengerjakan_kuis', 'idmateri')) {
+                $topKuis = DB::table('mengerjakan_kuis')
+                    ->whereNotNull('idmateri')
+                    ->select('idmateri', DB::raw('count(*) as total'))
+                    ->groupBy('idmateri')
+                    ->orderByDesc('total')
+                    ->first();
+
+                if ($topKuis) {
+                    $topMateriId = $topKuis->idmateri;
+                    $topAktivitasCount = (int) $topKuis->total;
+                }
+            }
+
+            if ($topMateriId && Schema::hasTable('materi')) {
+                $materiPk = (new Materi)->getKeyName();
+                $materiPopuler = Materi::where($materiPk, $topMateriId)->first();
+                if ($materiPopuler) {
+                    $modulPopulerNama = $materiPopuler->namamateri ?? $materiPopuler->judul ?? ('Modul ' . $topMateriId);
+                    $modulPopulerSubtext = "Total {$topAktivitasCount} kali dibuka / diselesaikan";
+                }
+            }
+        } catch (\Throwable $e) {
+            $modulPopulerNama = 'Belum ada data';
+            $modulPopulerSubtext = '0 aktivitas tercatat';
+        }
+
+        // 3. Rata-rata Waktu Aktual yang Dibutuhkan untuk Menyelesaikan per Modul (baca + kuis)
+        $rerataWaktu = '0 Menit';
+        try {
+            $totalModulDikerjakan = 0;
+            $totalDetikAktual = 0;
+
+            if (Schema::hasTable('progres_membaca')) {
+                $totalModulDikerjakan = DB::table('progres_membaca')->where('status_selesai', 1)->count();
+                if (Schema::hasColumn('progres_membaca', 'durasi_detik')) {
+                    $totalDetikAktual += (int) DB::table('progres_membaca')->sum('durasi_detik');
+                }
+            }
+
+            $totalKuisDikerjakan = 0;
+            if (Schema::hasTable('mengerjakan_kuis')) {
+                $totalKuisDikerjakan = DB::table('mengerjakan_kuis')->count();
+                if (Schema::hasColumn('mengerjakan_kuis', 'durasi_detik')) {
+                    $totalDetikAktual += (int) DB::table('mengerjakan_kuis')->sum('durasi_detik');
+                }
+            }
+
+            $pembagi = max($totalModulDikerjakan, $totalKuisDikerjakan);
+            if ($pembagi > 0 && $totalDetikAktual > 0) {
+                $rerataDetik = $totalDetikAktual / $pembagi;
+                if ($rerataDetik < 60) {
+                    $rerataWaktu = round($rerataDetik) . ' Detik';
+                } else {
+                    $rerataWaktu = number_format($rerataDetik / 60, 1) . ' Menit';
+                }
+            }
+        } catch (\Throwable $e) {
+            $rerataWaktu = '0 Menit';
+        }
+
+        // 4. Rekapitulasi Aktivitas Bulanan Aktual
+        $rekapBulanan = collect();
+        try {
+            $monthKeys = collect([now()->format('Y-m')]);
+
+            if (Schema::hasTable('mengerjakan_kuis')) {
+                $datesKuis = DB::table('mengerjakan_kuis')
+                    ->whereNotNull('tanggal_pengerjaan')
+                    ->pluck('tanggal_pengerjaan');
+                foreach ($datesKuis as $d) {
+                    $monthKeys->push(Carbon::parse($d)->format('Y-m'));
+                }
+            }
+
+            if (Schema::hasTable('progres_membaca') && Schema::hasColumn('progres_membaca', 'updated_at')) {
+                $datesProgres = DB::table('progres_membaca')
+                    ->whereNotNull('updated_at')
+                    ->pluck('updated_at');
+                foreach ($datesProgres as $d) {
+                    $monthKeys->push(Carbon::parse($d)->format('Y-m'));
+                }
+            }
+
+            $datesUser = User::whereNotNull('created_at')->pluck('created_at');
+            foreach ($datesUser as $d) {
+                $monthKeys->push(Carbon::parse($d)->format('Y-m'));
+            }
+
+            $monthKeys = $monthKeys->unique()->sortDesc()->values();
+            $currentMonthKey = now()->format('Y-m');
+
+            $indonesianMonths = [
+                '01' => 'Januari', '02' => 'Februari', '03' => 'Maret',
+                '04' => 'April', '05' => 'Mei', '06' => 'Juni',
+                '07' => 'Juli', '08' => 'Agustus', '09' => 'September',
+                '10' => 'Oktober', '11' => 'November', '12' => 'Desember',
+            ];
+
+            $rekapBulanan = $monthKeys->map(function ($key) use ($currentMonthKey, $indonesianMonths) {
+                $carbonDate = Carbon::createFromFormat('Y-m', $key)->startOfMonth();
+                $startOfMonth = $carbonDate->copy()->startOfMonth();
+                $endOfMonth = $carbonDate->copy()->endOfMonth();
+
+                // Nama bulan Indonesia
+                [$thn, $bln] = explode('-', $key);
+                $namaBulan = ($indonesianMonths[$bln] ?? 'Bulan') . ' ' . $thn;
+
+                // Jumlah keseluruhan user pada bulan tersebut
+                $totalUser = User::where('created_at', '<=', $endOfMonth)->count();
+                if ($totalUser === 0) {
+                    $totalUser = User::count();
+                }
+
+                // Kuis yang dikerjakan pada bulan tersebut
+                $kuisList = collect();
+                if (Schema::hasTable('mengerjakan_kuis')) {
+                    $kuisList = DB::table('mengerjakan_kuis')
+                        ->whereBetween('tanggal_pengerjaan', [
+                            $startOfMonth->toDateTimeString(),
+                            $endOfMonth->toDateTimeString(),
+                        ])
+                        ->get();
+                }
+
+                $totalKuis = $kuisList->count();
+                $rerataNilai = $totalKuis > 0 ? round((float) $kuisList->avg('nilai_akhir'), 1) : null;
+
+                $isCurrentOrFuture = $key >= $currentMonthKey;
+                $statusLabel = $isCurrentOrFuture ? 'Sedang Berjalan' : 'Selesai & Arsip';
+                $statusClass = $isCurrentOrFuture ? 'badge-status-blue' : 'badge-status-green';
+
+                return (object) [
+                    'bulan_key' => $key,
+                    'nama_bulan' => $namaBulan,
+                    'total_user' => $totalUser,
+                    'total_kuis' => $totalKuis,
+                    'rerata_nilai' => $rerataNilai,
+                    'status_label' => $statusLabel,
+                    'status_class' => $statusClass,
+                ];
+            });
+        } catch (\Throwable $e) {
+            $rekapBulanan = collect();
+        }
+
+        return view('admin.laporan', compact(
+            'tingkatKelulusan',
+            'kelulusanSubtext',
+            'modulPopulerNama',
+            'modulPopulerSubtext',
+            'rerataWaktu',
+            'rekapBulanan'
         ));
     }
 }

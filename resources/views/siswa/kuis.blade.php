@@ -4,7 +4,7 @@
 
 @push('styles')
     <link rel="stylesheet" href="{{ asset('css/pages/siswa/kuis.css') }}?v={{ time() }}">
-    <style>
+    <style nonce="{{ $cspNonce ?? '' }}">
         .question-card-item { display: none; }
         .question-card-item.active-step { display: block; }
         .btn-prev:disabled, .btn-prev[disabled] { opacity: 0.4; cursor: not-allowed; }
@@ -34,6 +34,7 @@
         <form id="quiz-form" action="{{ route('siswa.kuis.submit') }}" method="POST">
             @csrf
             <input type="hidden" name="materi_id" value="{{ $materiId }}">
+            <input type="hidden" name="durasi_detik" id="input-durasi-detik" value="0">
 
             @if(count($daftarSoal) === 0)
                 <div class="quiz-question-card" style="padding: 24px;">
@@ -72,7 +73,7 @@
                             <div class="quiz-card-footer">
                                 <button type="button" 
                                         class="btn-prev" 
-                                        onclick="navigasiSoal({{ $num - 1 }})" 
+                                        data-nav="{{ $num - 1 }}" 
                                         {{ $num === 1 ? 'disabled style=opacity:0.4;cursor:not-allowed;' : '' }}>
                                     &larr; Sebelumnya
                                 </button>
@@ -81,14 +82,14 @@
                                     <button type="button" 
                                             class="btn-ragu" 
                                             id="btn-ragu-{{ $num }}"
-                                            onclick="toggleRagu({{ $num }})">
+                                            data-ragu="{{ $num }}">
                                         Ragu-ragu
                                     </button>
                                     
                                     @if($num < count($daftarSoal))
                                         <button type="button" 
                                                 class="btn-next" 
-                                                onclick="navigasiSoal({{ $num + 1 }})">
+                                                data-nav="{{ $num + 1 }}">
                                             Simpan & Lanjut &rarr;
                                         </button>
                                     @else
@@ -112,7 +113,7 @@
                         @foreach($daftarSoal as $num => $soal)
                             <div class="num-box {{ $num === 1 ? 'current' : '' }}" 
                                  id="num-nav-{{ $num }}"
-                                 onclick="navigasiSoal({{ $num }})">
+                                 data-nav="{{ $num }}">
                                 {{ $num }}
                             </div>
                         @endforeach
@@ -154,10 +155,23 @@
 @endsection
 
 @push('scripts')
-<script>
+<script nonce="{{ $cspNonce ?? '' }}">
     const totalSoal = {{ count($daftarSoal) }};
     let currentStep = 1;
     const raguState = {};
+
+    // Pengganti atribut onclick inline (kompatibel dengan CSP)
+    document.addEventListener('click', function (e) {
+        const navEl = e.target.closest('[data-nav]');
+        if (navEl) {
+            navigasiSoal(parseInt(navEl.dataset.nav, 10));
+            return;
+        }
+        const raguEl = e.target.closest('[data-ragu]');
+        if (raguEl) {
+            toggleRagu(parseInt(raguEl.dataset.ragu, 10));
+        }
+    });
 
     function updateStats() {
         let answered = 0;
@@ -252,15 +266,29 @@
         });
     });
 
-    // Countdown Timer 15 Menit
+    // Countdown Timer 15 Menit & Pencatatan Waktu Aktual Pengerjaan
+    const quizStartTime = Date.now();
+    const durasiInput = document.getElementById('input-durasi-detik');
     let remainingTime = 15 * 60; // 15 menit
     const timerDisplay = document.getElementById('timer-display');
 
+    function syncQuizDuration() {
+        if (durasiInput) {
+            durasiInput.value = String(Math.max(1, Math.round((Date.now() - quizStartTime) / 1000)));
+        }
+    }
+
+    const quizForm = document.getElementById('quiz-form');
+    if (quizForm) {
+        quizForm.addEventListener('submit', syncQuizDuration);
+    }
+
     const timerInterval = setInterval(function() {
+        syncQuizDuration();
         if (remainingTime <= 0) {
             clearInterval(timerInterval);
             alert('Waktu pengerjaan kuis telah habis! Jawaban Anda akan otomatis dikirim.');
-            document.getElementById('quiz-form').submit();
+            if (quizForm) quizForm.submit();
             return;
         }
 

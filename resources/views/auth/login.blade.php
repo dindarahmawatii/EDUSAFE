@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login - EduSafe</title>
     
-    <!-- Google Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Inter (dihosting sendiri, tanpa CDN eksternal) -->
+    <link rel="stylesheet" href="{{ asset('css/fonts.css') }}">
     
     <!-- CSS Base, Components, & Halaman Auth -->
     <link rel="stylesheet" href="{{ asset('css/base/variables.css') }}?v={{ time() }}">
@@ -56,12 +56,16 @@
                 </button>
             </form>
             <div class="auth-links">
+<<<<<<< HEAD
+=======
+                <a href="{{ route('forgot-password') }}" class="link-forgot">Forgot password?</a>
+>>>>>>> 8c27acf1e22ffe9928b0ff3698d6b00921381e80
                 <a href="{{ route('register') }}" class="link-register">Buat Akun</a>
             </div>
         </div>
     </main>
 
-    <script>
+    <script nonce="{{ $cspNonce ?? '' }}">
         const form       = document.getElementById('login-form');
         const emailInput = document.getElementById('email');
         const passInput  = document.getElementById('password');
@@ -72,15 +76,35 @@
 
         let countdownTimer = null;
 
-        function showAlert(html, type) {
+        function showAlert(message, type) {
             alertBox.hidden = false;
             alertBox.className = 'alert alert-' + type;
-            alertBox.innerHTML = html;
+            alertBox.textContent = String(message ?? '');
+        }
+
+        function showLockoutAlert(remaining) {
+            alertBox.hidden = false;
+            alertBox.className = 'alert alert-error';
+
+            const title = document.createElement('strong');
+            title.textContent = 'Akun sementara dikunci';
+
+            const timeEl = document.createElement('strong');
+            timeEl.textContent = formatTime(remaining);
+
+            alertBox.replaceChildren(
+                title,
+                document.createElement('br'),
+                document.createTextNode('Terlalu banyak percobaan login yang salah (5x).'),
+                document.createElement('br'),
+                document.createTextNode('Coba lagi dalam: '),
+                timeEl
+            );
         }
 
         function hideAlert() {
             alertBox.hidden = true;
-            alertBox.innerHTML = '';
+            alertBox.replaceChildren();
         }
 
         function formatTime(secs) {
@@ -112,12 +136,7 @@
                     return;
                 }
 
-                showAlert(
-                    '<strong>Akun sementara dikunci</strong><br>' +
-                    'Terlalu banyak percobaan login yang salah (5x).<br>' +
-                    'Coba lagi dalam: <strong>' + formatTime(remaining) + '</strong>',
-                    'error'
-                );
+                showLockoutAlert(remaining);
             }
 
             tick();
@@ -173,11 +192,15 @@
                     startLockout(until);
 
                 } else if (res.status === 401) {
-                    let msg = data.message || 'Email atau kata sandi salah.';
+                    alertBox.hidden = false;
+                    alertBox.className = 'alert alert-warning';
+                    const nodes = [document.createTextNode(String(data.message || 'Email atau kata sandi salah.'))];
                     if (data.remaining_attempts !== undefined) {
-                        msg += ' <strong>(Sisa: ' + data.remaining_attempts + 'x percobaan)</strong>';
+                        const strong = document.createElement('strong');
+                        strong.textContent = ' (Sisa: ' + parseInt(data.remaining_attempts, 10) + 'x percobaan)';
+                        nodes.push(strong);
                     }
-                    showAlert(msg, 'warning');
+                    alertBox.replaceChildren(...nodes);
                     passInput.value = '';
                     passInput.focus();
 
