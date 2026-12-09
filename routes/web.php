@@ -77,6 +77,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::get('/rekap', [AdminController::class, 'rekap'])->name('rekap');
 
     Route::post('/materi/store', [AdminController::class, 'storeMateri'])->name('materi.store');
+    Route::put('/materi/{id}', [AdminController::class, 'updateMateri'])->whereNumber('id')->name('materi.update');
+    Route::delete('/materi/{id}', [AdminController::class, 'destroyMateri'])->whereNumber('id')->name('materi.destroy');
 
     Route::post('/kuis/store', [AdminController::class, 'storeSoalKuis'])->name('kuis.store');
     Route::post('/kuis/store-ajax', [AdminController::class, 'storeSoalKuis'])->name('kuis.storeAjax');

@@ -302,4 +302,52 @@ class AdminTest extends TestCase
         $response->assertSee('Rekapitulasi Aktivitas Bulanan');
         $response->assertSee('Sedang Berjalan');
     }
+
+    public function test_admin_rekap_contains_member_report_print_data_for_actual_student(): void
+    {
+        $admin = $this->createAdmin();
+
+        $siswa = User::factory()->create([
+            'name' => 'Ahmad Fauzi',
+            'email' => 'ahmad.fauzi@edusafe.id',
+            'role' => 'user',
+        ]);
+
+        $materi = Materi::create([
+            'namamateri' => 'Dasar Keamanan Siber',
+            'kategori' => 'Cybersecurity Fundamentals',
+            'deskripsi' => 'Dasar keamanan siber.',
+            'konten' => 'Konten dasar.',
+        ]);
+
+        DB::table('progres_membaca')->insert([
+            'iduser' => $siswa->id,
+            'idmateri' => $materi->getKey(),
+            'status_selesai' => 1,
+            'durasi_detik' => 600,
+            'updated_at' => now(),
+        ]);
+
+        DB::table('mengerjakan_kuis')->insert([
+            'iduser' => $siswa->id,
+            'idkuis' => 1,
+            'idmateri' => $materi->getKey(),
+            'jawabanKuis' => json_encode(['1' => 'A']),
+            'nilai_akhir' => 90,
+            'status_kelulusan' => 'LULUS',
+            'durasi_detik' => 120,
+            'tanggal_pengerjaan' => now(),
+        ]);
+
+        $response = $this->actingAs($admin)->get(route('admin.rekap'));
+
+        $response->assertOk();
+        $response->assertSee('EDUSAFE MEMBER REPORT');
+        $response->assertSee('Grafik Hasil Kuis &amp; Skor per Modul', false);
+        $response->assertSee('Rekap Akses Materi &amp; Tanggal', false);
+        $response->assertSee('Rekap Hasil Kuis Evaluasi', false);
+        $response->assertSee('ANALISIS PEMAHAMAN MATERI');
+        $response->assertSee('Ahmad Fauzi');
+        $response->assertSee('ahmad.fauzi@edusafe.id');
+    }
 }
