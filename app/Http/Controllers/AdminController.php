@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\View\View;
 
 class AdminController extends Controller
@@ -243,6 +244,79 @@ class AdminController extends Controller
         return redirect()->route('admin.dashboard')->with('success', 'Materi berhasil ditambahkan!');
     }
 
+
+    /**
+     * Memperbarui materi dari menu titik tiga (Edit) di dashboard admin.
+     */
+    public function updateMateri(Request $request, int $id): RedirectResponse
+    {
+        $pk = (new Materi)->getKeyName();
+
+        abort_unless(DB::table('materi')->where($pk, $id)->exists(), 404);
+
+        $validator = Validator::make($request->all(), [
+            'judul'     => 'required|string|max:255',
+            'kategori'  => 'required|string|max:255',
+            'deskripsi' => 'required|string',
+            'konten'    => 'required|string',
+        ]);
+
+        // Tanpa withInput() supaya form "Tambah Materi" tidak ikut terisi data edit.
+        if ($validator->fails()) {
+            return redirect()->route('admin.dashboard')->withErrors($validator);
+        }
+
+        $validated = $validator->validated();
+        $data = [];
+
+        if (Schema::hasColumn('materi', 'namamateri')) {
+            $data['namamateri'] = $validated['judul'];
+        }
+        if (Schema::hasColumn('materi', 'judul')) {
+            $data['judul'] = $validated['judul'];
+        }
+        if (Schema::hasColumn('materi', 'kategori')) {
+            $data['kategori'] = $validated['kategori'];
+        }
+        if (Schema::hasColumn('materi', 'konten')) {
+            $data['konten'] = $validated['konten'];
+        }
+        if (Schema::hasColumn('materi', 'deskripsi')) {
+            $data['deskripsi'] = $validated['deskripsi'];
+        }
+        if (Schema::hasColumn('materi', 'updated_at')) {
+            $data['updated_at'] = now();
+        }
+
+        DB::table('materi')->where($pk, $id)->update($data);
+
+        return redirect()->route('admin.dashboard')->with('success', 'Materi berhasil diperbarui!');
+    }
+
+    /**
+     * Menghapus materi dari menu titik tiga (Hapus).
+     * Soal kuis terkait ikut dihapus (soal.idmateri tidak punya foreign key di database),
+     * progres baca ikut terhapus lewat ON DELETE CASCADE. Riwayat nilai kuis siswa dibiarkan.
+     */
+    public function destroyMateri(int $id): RedirectResponse
+    {
+        $pk = (new Materi)->getKeyName();
+
+        $materi = DB::table('materi')->where($pk, $id)->first();
+        abort_unless($materi, 404);
+
+        DB::transaction(function () use ($pk, $id) {
+            if (Schema::hasTable('soal') && Schema::hasColumn('soal', 'idmateri')) {
+                DB::table('soal')->where('idmateri', $id)->delete();
+            }
+
+            DB::table('materi')->where($pk, $id)->delete();
+        });
+
+        $judul = $materi->namamateri ?? $materi->judul ?? 'Materi';
+
+        return redirect()->route('admin.dashboard')->with('success', "Materi \"{$judul}\" berhasil dihapus.");
+    }
 
     /** Menyimpan satu soal dan mengaitkannya langsung ke materi terpilih. */
     public function storeSoalKuis(Request $request)
