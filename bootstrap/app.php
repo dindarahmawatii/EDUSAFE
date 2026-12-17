@@ -22,10 +22,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'admin' => EnsureUserIsAdmin::class,
         ]);
 
-        // Header keamanan (CSP + anti-clickjacking) untuk semua halaman web
-        $middleware->web(append: [
-            SecurityHeaders::class,
-        ]);
+        // Header keamanan (CSP + anti-clickjacking) untuk seluruh respons (web, API, 404, /up)
+        $middleware->append(SecurityHeaders::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Catat dan simpan log error ke file lokal .txt dan database
